@@ -9,7 +9,7 @@
    ═══════════════════════════════════════════ */
 window.MM = window.MM || {};
 
-MM.VERSION = "V4.4";
+MM.VERSION = "V4.5";
 
 MM.RELEASES = [
   {
@@ -175,6 +175,15 @@ MM.RELEASES = [
       "A bot still won't hand over the last piece of a set for cheap — the Shark especially — but the penalty for asking is softer than before, so a genuinely fair offer has a real shot",
       "Play with friends: a dropped connection that goes silently dead (common on a free-tier host, or a flaky wifi/NAT) is now actively detected and cleaned up instead of hanging forever with no error",
       "A joined player's own screen now actually shows the dice rolling and the token moving during someone else's turn, instead of sitting still until the next sync snapped everything into place"
+    ]
+  },
+  {
+    v: "V4.5", name: "A closed tab isn't game over", status: "shipped",
+    items: [
+      "Solo and hosted games now save themselves as you play — close the tab, lose power, whatever — and reopening the page picks the same game back up instead of starting a fresh one",
+      "If you were hosting a room, everyone still connected gets caught up to where you left off the moment you're back, without them having to do anything",
+      "A guest's own closed tab works the same way — reopening the page rejoins the same room and seat, and the host catches you up like any other reconnect",
+      "Anything that was genuinely mid-flight when the tab closed (a roll, a move, a pending decision) restarts cleanly at the top of that turn rather than getting stuck"
     ]
   }
 ];

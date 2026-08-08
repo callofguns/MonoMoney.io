@@ -33,7 +33,7 @@ MM.sfx = {
 };
 
 MM.app = {
-  boot() {
+  async boot() {
     MM.net.init();
     MM.screens.init();
     MM.panels.init();
@@ -44,6 +44,7 @@ MM.app = {
       document.getElementById("board-wrap"),
       document.getElementById("board-center")
     );
+    MM.persist.init();
 
     this.action = document.getElementById("primary-action");
     this.endTurnBtn = document.getElementById("end-turn-action");
@@ -62,17 +63,96 @@ MM.app = {
       document.getElementById("net-status").hidden = !MM.net.connectionLost;
     });
 
-    /* a game object exists from the lobby on, so the board has something to show */
-    this.newGame("You");
-    MM.screens.show("home");
+    const resumed = await this.tryResume();
+    if (!resumed) {
+      /* a game object exists from the lobby on, so the board has something to show */
+      this.newGame("You");
+      MM.screens.show("home");
 
-    /* an invite link carries ?room=CODE — hand it straight to the join form */
-    const invited = new URLSearchParams(location.search).get("room");
-    if (invited) {
-      document.getElementById("friends-panel").hidden = false;
-      this.setFriendsTab("join");
-      document.getElementById("join-code").value = invited.toUpperCase();
+      /* an invite link carries ?room=CODE — hand it straight to the join form */
+      const invited = new URLSearchParams(location.search).get("room");
+      if (invited) {
+        document.getElementById("friends-panel").hidden = false;
+        this.setFriendsTab("join");
+        document.getElementById("join-code").value = invited.toUpperCase();
+      }
     }
+  },
+
+  /* ── picking back up after a fully closed tab, not just a dropped
+     socket — see net.js's _lastConnect persistence and persist.js's
+     state snapshot. Runs once, at boot, before any placeholder game
+     exists. Anything that goes wrong here (a stale/incompatible
+     snapshot, a room that's since expired) just falls back to the
+     normal fresh-game boot rather than risk a broken page load. ── */
+  async tryResume() {
+    const lastConnect = MM.net.loadLastConnect();
+
+    /* a guest has nothing of its own worth restoring — its MM.state was
+       only ever a mirror. Reclaim the seat and let the host (if it's
+       still around) catch it up the exact same way any other
+       reconnect already does */
+    if (lastConnect && lastConnect.role === "guest") {
+      try {
+        await MM.net.resumeConnection(lastConnect);
+      } catch (e) {
+        MM.net._clearLastConnect();
+        return false;
+      }
+      this.enterGuestWait();
+      return true;
+    }
+
+    const snap = MM.persist.load();
+    if (!snap || !snap.state || snap.state.phase === MM.PHASES.LOBBY) return false;
+
+    MM.net.applyState(snap.state);
+
+    /* reconnect BEFORE the turn engine restarts — resumeInProgress()
+       below can immediately kick off a bot's turn, and a bot proposing
+       a trade to a human or asking one to decide something reads
+       MM.net.isMine()/sends over MM.net.ws right away. Doing this the
+       other way around risks a decision going out — silently, since
+       send() no-ops on a socket that isn't open yet — to a connection
+       that doesn't exist yet, and hanging forever waiting on it. */
+    if (lastConnect && lastConnect.role === "host") {
+      try {
+        await MM.net.resumeConnection(lastConnect);
+      } catch (e) {
+        MM.net._clearLastConnect(); /* couldn't get the room back — the restored game still plays on solo-style */
+      }
+    }
+
+    this.resumeInProgress(MM.state);
+
+    /* whoever's still connected needs the restored state too — this is
+       the one direction the existing reconnect-catch-up logic doesn't
+       already cover on its own (it watches for OTHER seats reconnecting,
+       not this one coming back after being gone itself) */
+    if (MM.net.enabled && MM.net.isHost) MM.net.scheduleStateSync();
+
+    MM.screens.mode("game");
+    MM.screens.show("table");
+    MM.renderer.resize();
+    MM.panels.renderAll();
+    MM.panels.renderTicker();
+    this.syncAction();
+    return true;
+  },
+
+  /* whatever was mid-flight — a roll, a token still walking, someone
+     deciding on a card or an auction — died with the old tab; there's
+     nothing left to resolve it, so the safest restart point is the top
+     of whoever's turn it already was. TURN_END is the one phase that
+     was already cleanly between turns — nextPlayer() picks up exactly
+     where the old tab's own pending timer would have. Either way,
+     startTurn() (called directly, or via nextPlayer()) re-kicks a
+     bot's turn if that's who it is, the same as any other handoff. */
+  resumeInProgress(s) {
+    MM.turn.busy = false;
+    if (s.phase === MM.PHASES.TURN_END) return MM.turn.nextPlayer(s);
+    if (s.phase !== MM.PHASES.AWAIT_ROLL) MM.setPhase(s, MM.PHASES.AWAIT_ROLL);
+    MM.turn.startTurn(s);
   },
 
   /* re-run whenever a setting changes in the lobby, or a guest's roster
