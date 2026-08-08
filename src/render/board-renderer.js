@@ -53,6 +53,26 @@ MM.renderer = {
     MM.bus.on("state", () => this.invalidate());
     MM.bus.on("market", () => this.invalidate());
 
+    /* travel()/teleport() above only ever run on whoever's actually
+       executing the turn engine — the host (or you, solo). A guest
+       never calls either directly, so without this its board just sat
+       frozen through someone else's entire roll and move, only
+       snapping the token into its final spot once the next full state
+       sync landed. Replaying the same animate() call here, driven off
+       the replicated "moved" event, is what makes a guest's own board
+       glide the same way the host's already does. Guarded to guests
+       only — solo and the host already played this exact animation
+       themselves, a split second before this event even fires. */
+    MM.bus.on("moved", (m) => {
+      if (!MM.net.enabled || MM.net.isHost) return;
+      if (!m || m.playerId == null || !this.L) return;
+      const p = MM.playerById(MM.state, m.playerId);
+      if (!p) return;
+      const opts = m.teleport ? { arc: this.L.tile * 1.6, jailed: true } : undefined;
+      this.animate(p, m.from, m.to, m.dur, opts);
+      p.pos = m.to;
+    });
+
     this.resize();
     const loop = () => { this.draw(); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
@@ -445,18 +465,29 @@ MM.renderer = {
   async travel(p, steps, onEnter) {
     const dur = Math.max(160, 340 - steps * 10);
     for (let n = 0; n < steps; n++) {
+      const from = p.pos;
       const to = (p.pos + 1) % 40;
-      await this.animate(p, p.pos, to, dur);
+      await this.animate(p, from, to, dur);
       p.pos = to;
       if (onEnter) onEnter(to);
-      MM.bus.emit("moved", p);
+      /* a step's worth of detail, not just the player object — see
+         MM.bus.on("moved", ...) below: this is what lets a guest, who
+         never runs this loop themselves, replay the same glide on
+         their own screen instead of the token just sitting still until
+         the next full state sync snaps it into place */
+      MM.bus.emit("moved", { playerId: p.id, from, to, dur });
     }
   },
 
   async teleport(p, index) {
-    await this.animate(p, p.pos, index, 460, { arc: this.L.tile * 1.6, jailed: true });
+    const from = p.pos;
+    const dur = 460;
+    await this.animate(p, from, index, dur, { arc: this.L.tile * 1.6, jailed: true });
     p.pos = index;
-    MM.bus.emit("moved", p);
+    /* `teleport: true` is a semantic flag, not the raw arc pixel value
+       — a guest's own board can be a different size, so it recomputes
+       the arc from its own L.tile rather than reusing this renderer's */
+    MM.bus.emit("moved", { playerId: p.id, from, to: index, dur, teleport: true });
   },
 
   /* ── touch: tap a tile to inspect it ─────
