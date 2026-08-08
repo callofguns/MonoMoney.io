@@ -20,7 +20,7 @@ To produce the single-file shareable build:
 node tools/build-artifact.mjs   # → dist/monomoney.html
 ```
 
-## What works today (V4.4)
+## What works today (V4.5)
 
 - **40-tile board** rendered on canvas: 8 colour groups, 4 airports, 2 utilities,
   2 taxes, Surprise and Treasure tiles, and the four corners (START, In Prison,
@@ -115,6 +115,14 @@ node tools/build-artifact.mjs   # → dist/monomoney.html
   player's own screen now shows the dice rolling and the token moving during
   someone else's turn, instead of sitting still until the next sync snapped
   everything into place.
+- **A closed tab isn't game over** — solo and hosted games now autosave to
+  `localStorage` as you play, and reopening the page resumes the same game
+  instead of starting fresh. Hosting a room and your tab closes or crashes?
+  Reopen it and everyone still connected gets caught up to where you left
+  off automatically. A guest's own closed tab rejoins the same room and seat
+  the same way any other reconnect already works. Whatever was genuinely
+  mid-flight when the tab died — a roll, a move, a pending decision —
+  restarts cleanly at the top of that turn instead of leaving the game stuck.
 
 The full working / coming list lives in `src/data/versions.js` and is rendered
 in-game: **Build status** in the lobby rail, or *See what works today* on the
@@ -142,6 +150,7 @@ queued, as it is right now).
 | V4.2 | Fixed Max buy/sell, Market as a popup, a static line-chart ticker, log removed | ✅ Working |
 | V4.3 | An End Turn button, random goofy bot names, solo games pause on a popup | ✅ Working |
 | V4.4 | Bots trade more readily, a relay heartbeat, live dice/token for guests | ✅ Working |
+| V4.5 | A closed host or guest tab recovers instead of ending the game | ✅ Working |
 
 ## Layout
 
@@ -170,6 +179,7 @@ src/
   core/auction.js       ascending auction for a declined deed
   core/trades.js        player-to-player trades: valuation, evaluation, execution
   core/turn.js          the turn state machine
+  core/persist.js       localStorage snapshot — survives a closed tab, not just a dropped socket
   render/geometry.js    index → rectangle, index → token anchor
   render/icons.js       vector tile icons
   render/board-renderer.js  canvas painting, token movement, tooltips
@@ -344,7 +354,10 @@ human taking over the seat the Banker would have filled shows up in the
 Banker's teal, not a freshly invented colour, so "seat 2 is teal" stays true
 all game. Trading directly with another connected person works the same way
 a bot trade does, just routed through `MM.net.ask()` to their own screen
-instead of a personality's value math. Not yet built: a seat that goes quiet
-doesn't hand itself to a bot — the table just waits for it to come back,
-which it can, with the same room code and a persisted client id reclaiming
-the same seat.
+instead of a personality's value math. A seat that goes quiet has a real way
+back now, and not just from a dropped socket — the same persisted client id
+that reclaims a seat after a reconnect also survives the tab itself being
+closed outright (`core/persist.js`), so a host's crash doesn't have to end
+the game for whoever's still at the table. Not yet built: a seat that never
+comes back doesn't hand itself to a bot — the table just waits for it
+indefinitely.

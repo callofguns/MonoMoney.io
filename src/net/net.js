@@ -84,6 +84,7 @@ MM.net = {
     await this._connect(relayUrl);
     this._role = "host";
     this._lastConnect = { role: "host", name, relayUrl };
+    this._saveLastConnect();
     return new Promise((resolve, reject) => {
       this._pendingHello = { resolve, reject };
       this.ws.send(JSON.stringify({ type: "hello", role: "host", name, clientId: this.clientId }));
@@ -95,6 +96,7 @@ MM.net = {
     await this._connect(relayUrl);
     this._role = "guest";
     this._lastConnect = { role: "guest", name, relayUrl, room: (code || "").toUpperCase() };
+    this._saveLastConnect();
     return new Promise((resolve, reject) => {
       this._pendingHello = { resolve, reject };
       this.ws.send(JSON.stringify({ type: "hello", role: "guest", room: (code || "").toUpperCase(), name, clientId: this.clientId }));
@@ -103,6 +105,8 @@ MM.net = {
 
   leave() {
     this._lastConnect = null;
+    this._clearLastConnect();
+    if (MM.persist) MM.persist.clear();
     clearTimeout(this._reconnectTimer);
     this._reconnecting = false;
     if (this.ws) { try { this.ws.close(); } catch (e) { /* already gone */ } }
@@ -113,6 +117,44 @@ MM.net = {
     this.roomCode = null;
     this.roster = [];
     this.connectionLost = false;
+  },
+
+  /* ── surviving a full page reload, not just a dropped socket ───────
+     _lastConnect above only ever lived in memory — fine for the
+     backoff reconnect below, which only runs while the page (and the
+     rest of MM.state with it) is still alive. A closed tab or a crash
+     loses that memory entirely, same as everything else in it. This is
+     the one piece worth keeping around on its own: which room and
+     role to try reclaiming the next time this browser loads the page
+     at all, cold, before any game object even exists yet. */
+  _saveLastConnect() {
+    try { localStorage.setItem("mm-last-connect", JSON.stringify(this._lastConnect)); } catch (e) { /* fine, just won't resume */ }
+  },
+  loadLastConnect() {
+    try {
+      const raw = localStorage.getItem("mm-last-connect");
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  },
+  _clearLastConnect() {
+    try { localStorage.removeItem("mm-last-connect"); } catch (e) { /* fine */ }
+  },
+
+  /* a cold-start counterpart to _attemptReconnect() above — that one
+     assumes a room was already live in this same page and only the
+     socket dropped; this one runs before any of that exists yet, right
+     at boot, off whatever _saveLastConnect() persisted last time */
+  async resumeConnection(saved) {
+    await this._connect(saved.relayUrl);
+    this._role = saved.role;
+    this._lastConnect = saved;
+    return new Promise((resolve, reject) => {
+      this._pendingHello = { resolve, reject };
+      this.ws.send(JSON.stringify({
+        type: "hello", role: saved.role, name: saved.name, clientId: this.clientId,
+        room: saved.role === "guest" ? saved.room : undefined
+      }));
+    });
   },
 
   lockRoom() {
