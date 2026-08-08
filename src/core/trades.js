@@ -8,8 +8,8 @@
 window.MM = window.MM || {};
 
 MM.trades = {
-  MIN_MARGIN: 0.06,        /* the base premium any bot wants over fair value */
-  PROPOSE_COOLDOWN: 3,     /* rounds before a bot will offer the human another trade */
+  MIN_MARGIN: 0.03,        /* the base premium any bot wants over fair value */
+  PROPOSE_COOLDOWN: 2,     /* rounds before a bot will offer the human another trade */
 
   emptyBundle() { return { cash: 0, tiles: [], shares: {} }; },
 
@@ -101,10 +101,10 @@ MM.trades = {
     /* handing over the last piece of a set gives every bot pause — the
        Shark, whose whole game is blocking, pauses hardest of all */
     const blocksOne = counterpartId !== undefined && this.completesRecipient(s, counterpartId, take);
-    if (blocksOne) cost *= w.block >= 0.6 ? 3 : 1.7;
+    if (blocksOne) cost *= w.block >= 0.6 ? 2 : 1.3;
 
     const skill = MM.bots.skill(s);
-    const threshold = (this.MIN_MARGIN + (1 - w.riskAppetite) * 0.12) * skill.edge;
+    const threshold = (this.MIN_MARGIN + (1 - w.riskAppetite) * 0.07) * skill.edge;
     const margin = (receive - cost) / Math.max(1, cost);
     const accept = margin >= threshold;
 
@@ -197,7 +197,7 @@ MM.trades = {
     const human = s.rng.pick(humans);
 
     const w = MM.bots.brain(bot).weights;
-    const chance = { none: 0.35, income: 0.08, momentum: 0.5, random: 0.25 }[w.style] || 0.2;
+    const chance = { none: 0.55, income: 0.22, momentum: 0.7, random: 0.45 }[w.style] || 0.35;
     if (!s.rng.chance(chance)) return;
 
     const target = MM.tilesOf(s, human.id).find((t) =>

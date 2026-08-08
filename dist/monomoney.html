@@ -1437,7 +1437,7 @@ button, .tab, .partner-chip, .switch, .mini-btn, [role="tab"] {
    ═══════════════════════════════════════════ */
 window.MM = window.MM || {};
 
-MM.VERSION = "V4.3";
+MM.VERSION = "V4.4";
 
 MM.RELEASES = [
   {
@@ -1594,6 +1594,15 @@ MM.RELEASES = [
       "Bots no longer play under their strategy's own name — every game deals them a fresh, random goofy name instead, so the roster doesn't hand you a cheat sheet on how they'll trade or bid",
       "Solo games now actually pause the moment you open Market, Trades, or any other popup — a bot mid-turn holds exactly where it was and picks back up the instant you close it, instead of quietly playing itself out while you're looking elsewhere",
       "Play with friends never pauses this way — other people at the table are relying on the game moving whether or not you have a menu open"
+    ]
+  },
+  {
+    v: "V4.4", name: "A friendlier table", status: "shipped",
+    items: [
+      "Bots are noticeably more willing to trade — every personality's bar for accepting an offer dropped by roughly half, and they'll propose their own trades to you far more often too",
+      "A bot still won't hand over the last piece of a set for cheap — the Shark especially — but the penalty for asking is softer than before, so a genuinely fair offer has a real shot",
+      "Play with friends: a dropped connection that goes silently dead (common on a free-tier host, or a flaky wifi/NAT) is now actively detected and cleaned up instead of hanging forever with no error",
+      "A joined player's own screen now actually shows the dice rolling and the token moving during someone else's turn, instead of sitting still until the next sync snapped everything into place"
     ]
   }
 ];
@@ -3435,8 +3444,8 @@ MM.auction = {
 window.MM = window.MM || {};
 
 MM.trades = {
-  MIN_MARGIN: 0.06,        /* the base premium any bot wants over fair value */
-  PROPOSE_COOLDOWN: 3,     /* rounds before a bot will offer the human another trade */
+  MIN_MARGIN: 0.03,        /* the base premium any bot wants over fair value */
+  PROPOSE_COOLDOWN: 2,     /* rounds before a bot will offer the human another trade */
 
   emptyBundle() { return { cash: 0, tiles: [], shares: {} }; },
 
@@ -3528,10 +3537,10 @@ MM.trades = {
     /* handing over the last piece of a set gives every bot pause — the
        Shark, whose whole game is blocking, pauses hardest of all */
     const blocksOne = counterpartId !== undefined && this.completesRecipient(s, counterpartId, take);
-    if (blocksOne) cost *= w.block >= 0.6 ? 3 : 1.7;
+    if (blocksOne) cost *= w.block >= 0.6 ? 2 : 1.3;
 
     const skill = MM.bots.skill(s);
-    const threshold = (this.MIN_MARGIN + (1 - w.riskAppetite) * 0.12) * skill.edge;
+    const threshold = (this.MIN_MARGIN + (1 - w.riskAppetite) * 0.07) * skill.edge;
     const margin = (receive - cost) / Math.max(1, cost);
     const accept = margin >= threshold;
 
@@ -3624,7 +3633,7 @@ MM.trades = {
     const human = s.rng.pick(humans);
 
     const w = MM.bots.brain(bot).weights;
-    const chance = { none: 0.35, income: 0.08, momentum: 0.5, random: 0.25 }[w.style] || 0.2;
+    const chance = { none: 0.55, income: 0.22, momentum: 0.7, random: 0.45 }[w.style] || 0.35;
     if (!s.rng.chance(chance)) return;
 
     const target = MM.tilesOf(s, human.id).find((t) =>

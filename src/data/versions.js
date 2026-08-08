@@ -9,7 +9,7 @@
    ═══════════════════════════════════════════ */
 window.MM = window.MM || {};
 
-MM.VERSION = "V4.3";
+MM.VERSION = "V4.4";
 
 MM.RELEASES = [
   {
@@ -166,6 +166,15 @@ MM.RELEASES = [
       "Bots no longer play under their strategy's own name — every game deals them a fresh, random goofy name instead, so the roster doesn't hand you a cheat sheet on how they'll trade or bid",
       "Solo games now actually pause the moment you open Market, Trades, or any other popup — a bot mid-turn holds exactly where it was and picks back up the instant you close it, instead of quietly playing itself out while you're looking elsewhere",
       "Play with friends never pauses this way — other people at the table are relying on the game moving whether or not you have a menu open"
+    ]
+  },
+  {
+    v: "V4.4", name: "A friendlier table", status: "shipped",
+    items: [
+      "Bots are noticeably more willing to trade — every personality's bar for accepting an offer dropped by roughly half, and they'll propose their own trades to you far more often too",
+      "A bot still won't hand over the last piece of a set for cheap — the Shark especially — but the penalty for asking is softer than before, so a genuinely fair offer has a real shot",
+      "Play with friends: a dropped connection that goes silently dead (common on a free-tier host, or a flaky wifi/NAT) is now actively detected and cleaned up instead of hanging forever with no error",
+      "A joined player's own screen now actually shows the dice rolling and the token moving during someone else's turn, instead of sitting still until the next sync snapped everything into place"
     ]
   }
 ];
