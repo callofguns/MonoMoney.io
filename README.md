@@ -20,7 +20,7 @@ To produce the single-file shareable build:
 node tools/build-artifact.mjs   # → dist/monomoney.html
 ```
 
-## What works today (V4.3)
+## What works today (V4.4)
 
 - **40-tile board** rendered on canvas: 8 colour groups, 4 airports, 2 utilities,
   2 taxes, Surprise and Treasure tiles, and the four corners (START, In Prison,
@@ -106,6 +106,15 @@ node tools/build-artifact.mjs   # → dist/monomoney.html
   mid-turn holds exactly where it was and picks back up the moment you close
   it. Play with friends never pauses this way, since a real person elsewhere
   at the table is still relying on the game moving.
+- **A friendlier table** — every bot personality's bar for accepting a trade
+  dropped by roughly half, and they propose their own trades to you far more
+  often; a bot still won't hand over the last piece of a set cheaply, but the
+  penalty for asking softened too. A dropped multiplayer connection that goes
+  silently dead — common on a free-tier host or flaky wifi — is now actively
+  detected and cleaned up instead of hanging forever with no error. A joined
+  player's own screen now shows the dice rolling and the token moving during
+  someone else's turn, instead of sitting still until the next sync snapped
+  everything into place.
 
 The full working / coming list lives in `src/data/versions.js` and is rendered
 in-game: **Build status** in the lobby rail, or *See what works today* on the
@@ -132,6 +141,7 @@ queued, as it is right now).
 | V4.1 | Trade with anyone, a sturdier reconnect, a confirmed Bankrupt button | ✅ Working |
 | V4.2 | Fixed Max buy/sell, Market as a popup, a static line-chart ticker, log removed | ✅ Working |
 | V4.3 | An End Turn button, random goofy bot names, solo games pause on a popup | ✅ Working |
+| V4.4 | Bots trade more readily, a relay heartbeat, live dice/token for guests | ✅ Working |
 
 ## Layout
 
