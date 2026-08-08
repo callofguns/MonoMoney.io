@@ -423,7 +423,14 @@ MM.app = {
        "state" sync that actually replaces MM.state — this is the backstop
        that leaves the button reading correctly no matter the order */
     MM.bus.on("state", () => this.syncAction());
-    MM.bus.on("dice", () => MM.sfx.dice());
+    MM.bus.on("dice", (d) => {
+      MM.sfx.dice();
+      /* turn.js already awaited this directly wherever it actually
+         rolled — solo, or the host. A guest never runs that code, so
+         without this its dice tray would just silently snap straight
+         to the final face with no roll at all */
+      if (MM.net.enabled && !MM.net.isHost) MM.diceUI.roll(d);
+    });
     MM.bus.on("jailed", () => MM.sfx.jail());
     MM.bus.on("moved", () => MM.sfx.step());
     MM.bus.on("cash", (e) => MM.sfx.cash(e.amount > 0));

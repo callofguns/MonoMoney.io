@@ -207,6 +207,13 @@ MM.net = {
     if (msg.type === "bus") {
       if (this.isHost) return;
       if (msg.event === "state") this.applyState(msg.payload);
+      /* "phase" fires immediately, every time — the full "state" sync
+         that would otherwise correct MM.state.phase is debounced and
+         skips whole stretches of a long move on purpose (see
+         scheduleStateSync), so without this a guest's own primary
+         button could sit reading "Rolling…"/stale a beat after the
+         board itself has already moved on to actually moving */
+      else if (msg.event === "phase" && MM.state) MM.state.phase = msg.payload;
       MM.bus.emit(msg.event, msg.payload);
       return;
     }
