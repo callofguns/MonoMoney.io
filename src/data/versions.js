@@ -9,7 +9,7 @@
    ═══════════════════════════════════════════ */
 window.MM = window.MM || {};
 
-MM.VERSION = "V4.5";
+MM.VERSION = "V4.6";
 
 MM.RELEASES = [
   {
@@ -184,6 +184,14 @@ MM.RELEASES = [
       "If you were hosting a room, everyone still connected gets caught up to where you left off the moment you're back, without them having to do anything",
       "A guest's own closed tab works the same way — reopening the page rejoins the same room and seat, and the host catches you up like any other reconnect",
       "Anything that was genuinely mid-flight when the tab closed (a roll, a move, a pending decision) restarts cleanly at the top of that turn rather than getting stuck"
+    ]
+  },
+  {
+    v: "V4.6", name: "Real second players, a fair exchange", status: "shipped",
+    items: [
+      "Fixed a real exploit: buying then immediately selling the same shares (or the other way around) used to hand you free money off your own price impact — a trade now always executes at the worse of the two prices, so a round trip costs the spread instead of paying it out",
+      "Fixed two tabs on the same device silently merging into one seat — testing multiplayer by opening a second tab or window on the same computer looked like a phantom player whose turn played itself and whose chat went nowhere; that's now rejected with a clear message instead of quietly corrupting the room",
+      "The End Turn button now takes over the Roll the dice button's own spot the moment a turn is fully resolved, instead of sitting on a disabled placeholder for a fixed beat — click it to move things along immediately rather than wait every turn"
     ]
   }
 ];

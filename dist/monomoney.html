@@ -1437,7 +1437,7 @@ button, .tab, .partner-chip, .switch, .mini-btn, [role="tab"] {
    ═══════════════════════════════════════════ */
 window.MM = window.MM || {};
 
-MM.VERSION = "V4.5";
+MM.VERSION = "V4.6";
 
 MM.RELEASES = [
   {
@@ -1612,6 +1612,14 @@ MM.RELEASES = [
       "If you were hosting a room, everyone still connected gets caught up to where you left off the moment you're back, without them having to do anything",
       "A guest's own closed tab works the same way — reopening the page rejoins the same room and seat, and the host catches you up like any other reconnect",
       "Anything that was genuinely mid-flight when the tab closed (a roll, a move, a pending decision) restarts cleanly at the top of that turn rather than getting stuck"
+    ]
+  },
+  {
+    v: "V4.6", name: "Real second players, a fair exchange", status: "shipped",
+    items: [
+      "Fixed a real exploit: buying then immediately selling the same shares (or the other way around) used to hand you free money off your own price impact — a trade now always executes at the worse of the two prices, so a round trip costs the spread instead of paying it out",
+      "Fixed two tabs on the same device silently merging into one seat — testing multiplayer by opening a second tab or window on the same computer looked like a phantom player whose turn played itself and whose chat went nowhere; that's now rejected with a clear message instead of quietly corrupting the room",
+      "The End Turn button now takes over the Roll the dice button's own spot the moment a turn is fully resolved, instead of sitting on a disabled placeholder for a fixed beat — click it to move things along immediately rather than wait every turn"
     ]
   }
 ];
@@ -2573,6 +2581,7 @@ MM.net = {
   HANDLERS: {
     roll: (s, p) => { if (MM.currentPlayer(s) === p && s.phase === MM.PHASES.AWAIT_ROLL) MM.turn.roll(s); },
     skipTurn: (s, p) => { if (MM.currentPlayer(s) === p && s.phase === MM.PHASES.AWAIT_ROLL) MM.turn.skipTurn(s); },
+    confirmTurnEnd: (s, p) => { if (MM.currentPlayer(s) === p && s.phase === MM.PHASES.TURN_END) MM.turn.confirmEnd(s); },
     chat: (s, p, { text } = {}) => { if (text) MM.chat(s, p.name, String(text).slice(0, 120), p.hex); },
     resign: (s, p) => { if (s.phase !== MM.PHASES.LOBBY) MM.bankrupt(s, p, null, "resigned"); },
     build: (s, p, { i } = {}) => MM.prop.build(s, p, MM.BOARD[i]),
@@ -2769,25 +2778,45 @@ MM.market = {
   },
 
   /* ── trading ────────────────────────────── */
-  cost(s, sym, qty) { return Math.round(this.stock(s, sym).price * qty); },
+  /* the price impact a trade of this size carries, capped so one order
+     can't move the tape by more than MAX_IMPACT regardless of size */
+  impact(qty) { return Math.min(this.MAX_IMPACT, this.IMPACT * qty); },
 
-  /* the largest qty cost() will actually accept for this cash — walking
-     one step off the naive division catches the rare case where
-     floating-point division and cost()'s own Math.round land on
-     opposite sides of the affordability line from each other */
+  /* Buying chases the price up, selling chases it down — a trade always
+     executes at the WORSE of the two prices, never the better one.
+     Without this, the cost and proceeds for the same qty were identical
+     (both just price*qty), which meant buying then immediately selling
+     the same shares was free money: the buy pushed the price up, and
+     the very next sell cashed in at that now-inflated price before it
+     ever had a chance to mean anything to anyone else. Quoting (and
+     charging) the post-impact price on both sides closes that off — a
+     back-to-back round trip now pays the spread instead of pocketing it. */
+  buyCost(s, sym, qty) {
+    const st = this.stock(s, sym);
+    return Math.round(st.price * (1 + this.impact(qty)) * qty);
+  },
+  sellProceeds(s, sym, qty) {
+    const st = this.stock(s, sym);
+    return Math.round(st.price * (1 - this.impact(qty)) * qty);
+  },
+
+  /* the largest qty buyCost() will actually accept for this cash —
+     walking one step off the naive division catches the rare case
+     where floating-point division and buyCost()'s own Math.round land
+     on opposite sides of the affordability line from each other */
   maxBuy(s, player, sym) {
     const price = this.stock(s, sym).price;
     if (!(price > 0)) return 0;
     let qty = Math.max(0, Math.floor(player.cash / price));
-    while (qty > 0 && this.cost(s, sym, qty) > player.cash) qty -= 1;
-    while (this.cost(s, sym, qty + 1) <= player.cash) qty += 1;
+    while (qty > 0 && this.buyCost(s, sym, qty) > player.cash) qty -= 1;
+    while (this.buyCost(s, sym, qty + 1) <= player.cash) qty += 1;
     return qty;
   },
 
   buy(s, player, sym, qty) {
     const st = this.stock(s, sym);
     if (!st || qty <= 0) return false;
-    const bill = this.cost(s, sym, qty);
+    const bill = this.buyCost(s, sym, qty);
     if (player.cash < bill) return false;
 
     const had = this.held(player, sym);
@@ -2795,7 +2824,7 @@ MM.market = {
     player.portfolio[sym] = had + qty;
     player.basis = player.basis || {};
     player.basis[sym] = (this.basis(player, sym) * had + bill) / (had + qty);
-    st.price = this.clamp(st.price * (1 + Math.min(this.MAX_IMPACT, this.IMPACT * qty)));
+    st.price = this.clamp(st.price * (1 + this.impact(qty)));
 
     MM.log(s, `<b>${player.name}</b> bought <b>${qty}</b> ${sym} for <span class="money">${MM.money(bill)}</span>`, player);
     this.after(s);
@@ -2807,11 +2836,11 @@ MM.market = {
     const have = this.held(player, sym);
     if (!st || qty <= 0 || have < qty) return false;
 
-    const proceeds = this.cost(s, sym, qty);
+    const proceeds = this.sellProceeds(s, sym, qty);
     MM.credit(s, player, proceeds, "shares");
     player.portfolio[sym] = have - qty;
     if (player.portfolio[sym] === 0 && player.basis) delete player.basis[sym];
-    st.price = this.clamp(st.price * (1 - Math.min(this.MAX_IMPACT, this.IMPACT * qty)));
+    st.price = this.clamp(st.price * (1 - this.impact(qty)));
 
     MM.log(s, `<b>${player.name}</b> sold <b>${qty}</b> ${sym} for <span class="money">${MM.money(proceeds)}</span>`, player);
     this.after(s);
@@ -3747,6 +3776,7 @@ const PACE = {
 
 MM.turn = {
   busy: false,
+  _turnEndToken: 0,
 
   /* ── solo-only pause ──────────────────────
      A networked game never pauses — other real people are relying on
@@ -4051,7 +4081,25 @@ MM.turn = {
     }
 
     MM.setPhase(s, MM.PHASES.TURN_END);
-    wait(PACE.NEXT_PLAYER).then(() => this.nextPlayer(s));
+    /* whoever's turn just ended can confirm it early instead of
+       waiting out the beat — see confirmEnd() below. The token guards
+       against the double-advance that would otherwise happen if this
+       already-scheduled wait fires AFTER a manual confirm already
+       called nextPlayer() itself. */
+    const token = ++this._turnEndToken;
+    wait(PACE.NEXT_PLAYER).then(() => {
+      if (this._turnEndToken === token) this.nextPlayer(s);
+    });
+  },
+
+  /* the primary button becomes this in place of Roll the dice once a
+     turn is fully resolved and there's nothing left to do but hand
+     off — lets the player who just went move on immediately instead
+     of sitting through the fixed pace beat every single turn */
+  confirmEnd(s) {
+    if (s.phase !== MM.PHASES.TURN_END) return;
+    this._turnEndToken += 1; /* invalidate the pending auto-advance above */
+    this.nextPlayer(s);
   },
 
   nextPlayer(s) {
@@ -5329,8 +5377,9 @@ MM.marketUI = {
     const held = MM.market.held(you, sym);
     const chg = ((st.price - st.open) / st.open) * 100;
     const dir = chg >= 0 ? "up" : "down";
-    const cost = MM.market.cost(s, sym, qty);
-    const canBuy = you.cash >= cost && you.alive;
+    const buyCost = MM.market.buyCost(s, sym, qty);
+    const sellProceeds = MM.market.sellProceeds(s, sym, qty);
+    const canBuy = you.cash >= buyCost && you.alive;
     const canSell = held >= qty && you.alive;
     const band = this.series(st);
     const lo = Math.min(...band);
@@ -5371,11 +5420,11 @@ MM.marketUI = {
 
       <div class="trade-actions">
         <div class="trade-action-row">
-          <button class="btn btn--primary btn--sm" data-trade="buy" ${canBuy ? "" : "disabled"}>Buy · ${MM.money(cost)}</button>
+          <button class="btn btn--primary btn--sm" data-trade="buy" ${canBuy ? "" : "disabled"}>Buy · ${MM.money(buyCost)}</button>
           <button class="chip-btn" data-qty="maxbuy" title="The most you can afford">Max</button>
         </div>
         <div class="trade-action-row">
-          <button class="btn btn--muted btn--sm" data-trade="sell" ${canSell ? "" : "disabled"}>Sell · ${MM.money(cost)}</button>
+          <button class="btn btn--muted btn--sm" data-trade="sell" ${canSell ? "" : "disabled"}>Sell · ${MM.money(sellProceeds)}</button>
           <button class="chip-btn" data-qty="maxsell" title="Everything you hold">Max</button>
         </div>
       </div>`;
@@ -6621,6 +6670,23 @@ MM.app = {
     document.getElementById("friends-error").hidden = true;
   },
 
+  /* the relay's reconnect-by-clientId logic — the same mechanism that
+     lets a dropped connection reclaim its own seat — has one collision
+     case: two tabs/windows on the SAME device share localStorage, so
+     they share the browser's clientId too. The second tab isn't a
+     reconnect, it's a different person's seat colliding with one
+     that's still actively connected, and the relay now rejects that
+     outright rather than silently handing the seat over (which used
+     to look like chat going nowhere and a "second player's" turn
+     playing itself — really just two tabs fighting over one seat). */
+  friendlyNetError(reason) {
+    return reason === "room-not-found" ? "No room with that code — check it and try again."
+      : reason === "already-started" ? "That game already started."
+      : reason === "room-full" ? "That room is full."
+      : reason === "already-connected-elsewhere" ? "This device is already connected to that room in another tab or window — open the invite link on a different device or browser to add a second real player."
+      : reason;
+  },
+
   async createRoom() {
     const nick = (document.getElementById("nickname").value || "").trim().slice(0, 14) || "Host";
     const relay = document.getElementById("relay-url").value.trim();
@@ -6628,7 +6694,7 @@ MM.app = {
     try {
       await MM.net.hostRoom(nick, relay);
     } catch (e) {
-      this.showFriendsError(e.message);
+      this.showFriendsError(this.friendlyNetError(e.message));
       return;
     }
     this.enterLobby();
@@ -6643,12 +6709,7 @@ MM.app = {
     try {
       await MM.net.joinRoom(code, nick, relay);
     } catch (e) {
-      this.showFriendsError(
-        e.message === "room-not-found" ? "No room with that code — check it and try again."
-        : e.message === "already-started" ? "That game already started."
-        : e.message === "room-full" ? "That room is full."
-        : e.message
-      );
+      this.showFriendsError(this.friendlyNetError(e.message));
       return;
     }
     this.enterGuestWait();
@@ -6784,6 +6845,7 @@ MM.app = {
     if (s.phase === MM.PHASES.LOBBY) return this.startGame();
     if (s.phase === MM.PHASES.GAME_OVER) return this.rematch();
     if (s.phase === MM.PHASES.AWAIT_ROLL && MM.net.isMine(MM.currentPlayer(s))) MM.net.act("roll");
+    if (s.phase === MM.PHASES.TURN_END && MM.net.isMine(MM.currentPlayer(s))) MM.net.act("confirmTurnEnd");
   },
 
   rematch() {
@@ -6832,6 +6894,16 @@ MM.app = {
       /* only the human whose turn it actually is can hop it, and only
          before the dice are down — a bot never needs the option */
       endBtn.hidden = p.bot || !mine;
+    } else if (s.phase === MM.PHASES.TURN_END) {
+      /* everything this turn is done — nothing left to roll, nothing
+         left to decide. Roll the dice's own slot becomes End Turn
+         instead of sitting on a disabled "…" for the fixed pace beat,
+         so whoever just went can move things along immediately rather
+         than wait it out every single turn */
+      const mine = MM.net.isMine(p);
+      btn.textContent = mine ? "End Turn" : "…";
+      btn.disabled = !mine;
+      endBtn.hidden = true;
     } else {
       btn.textContent = s.phase === MM.PHASES.ROLLING ? "Rolling…"
         : s.phase === MM.PHASES.MOVING ? "Moving…"

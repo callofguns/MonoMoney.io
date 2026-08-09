@@ -27,6 +27,7 @@ const PACE = {
 
 MM.turn = {
   busy: false,
+  _turnEndToken: 0,
 
   /* ── solo-only pause ──────────────────────
      A networked game never pauses — other real people are relying on
@@ -331,7 +332,25 @@ MM.turn = {
     }
 
     MM.setPhase(s, MM.PHASES.TURN_END);
-    wait(PACE.NEXT_PLAYER).then(() => this.nextPlayer(s));
+    /* whoever's turn just ended can confirm it early instead of
+       waiting out the beat — see confirmEnd() below. The token guards
+       against the double-advance that would otherwise happen if this
+       already-scheduled wait fires AFTER a manual confirm already
+       called nextPlayer() itself. */
+    const token = ++this._turnEndToken;
+    wait(PACE.NEXT_PLAYER).then(() => {
+      if (this._turnEndToken === token) this.nextPlayer(s);
+    });
+  },
+
+  /* the primary button becomes this in place of Roll the dice once a
+     turn is fully resolved and there's nothing left to do but hand
+     off — lets the player who just went move on immediately instead
+     of sitting through the fixed pace beat every single turn */
+  confirmEnd(s) {
+    if (s.phase !== MM.PHASES.TURN_END) return;
+    this._turnEndToken += 1; /* invalidate the pending auto-advance above */
+    this.nextPlayer(s);
   },
 
   nextPlayer(s) {

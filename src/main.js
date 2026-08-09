@@ -275,6 +275,23 @@ MM.app = {
     document.getElementById("friends-error").hidden = true;
   },
 
+  /* the relay's reconnect-by-clientId logic — the same mechanism that
+     lets a dropped connection reclaim its own seat — has one collision
+     case: two tabs/windows on the SAME device share localStorage, so
+     they share the browser's clientId too. The second tab isn't a
+     reconnect, it's a different person's seat colliding with one
+     that's still actively connected, and the relay now rejects that
+     outright rather than silently handing the seat over (which used
+     to look like chat going nowhere and a "second player's" turn
+     playing itself — really just two tabs fighting over one seat). */
+  friendlyNetError(reason) {
+    return reason === "room-not-found" ? "No room with that code — check it and try again."
+      : reason === "already-started" ? "That game already started."
+      : reason === "room-full" ? "That room is full."
+      : reason === "already-connected-elsewhere" ? "This device is already connected to that room in another tab or window — open the invite link on a different device or browser to add a second real player."
+      : reason;
+  },
+
   async createRoom() {
     const nick = (document.getElementById("nickname").value || "").trim().slice(0, 14) || "Host";
     const relay = document.getElementById("relay-url").value.trim();
@@ -282,7 +299,7 @@ MM.app = {
     try {
       await MM.net.hostRoom(nick, relay);
     } catch (e) {
-      this.showFriendsError(e.message);
+      this.showFriendsError(this.friendlyNetError(e.message));
       return;
     }
     this.enterLobby();
@@ -297,12 +314,7 @@ MM.app = {
     try {
       await MM.net.joinRoom(code, nick, relay);
     } catch (e) {
-      this.showFriendsError(
-        e.message === "room-not-found" ? "No room with that code — check it and try again."
-        : e.message === "already-started" ? "That game already started."
-        : e.message === "room-full" ? "That room is full."
-        : e.message
-      );
+      this.showFriendsError(this.friendlyNetError(e.message));
       return;
     }
     this.enterGuestWait();
@@ -438,6 +450,7 @@ MM.app = {
     if (s.phase === MM.PHASES.LOBBY) return this.startGame();
     if (s.phase === MM.PHASES.GAME_OVER) return this.rematch();
     if (s.phase === MM.PHASES.AWAIT_ROLL && MM.net.isMine(MM.currentPlayer(s))) MM.net.act("roll");
+    if (s.phase === MM.PHASES.TURN_END && MM.net.isMine(MM.currentPlayer(s))) MM.net.act("confirmTurnEnd");
   },
 
   rematch() {
@@ -486,6 +499,16 @@ MM.app = {
       /* only the human whose turn it actually is can hop it, and only
          before the dice are down — a bot never needs the option */
       endBtn.hidden = p.bot || !mine;
+    } else if (s.phase === MM.PHASES.TURN_END) {
+      /* everything this turn is done — nothing left to roll, nothing
+         left to decide. Roll the dice's own slot becomes End Turn
+         instead of sitting on a disabled "…" for the fixed pace beat,
+         so whoever just went can move things along immediately rather
+         than wait it out every single turn */
+      const mine = MM.net.isMine(p);
+      btn.textContent = mine ? "End Turn" : "…";
+      btn.disabled = !mine;
+      endBtn.hidden = true;
     } else {
       btn.textContent = s.phase === MM.PHASES.ROLLING ? "Rolling…"
         : s.phase === MM.PHASES.MOVING ? "Moving…"

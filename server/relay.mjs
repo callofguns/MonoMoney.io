@@ -125,6 +125,17 @@ wss.on("connection", (ws) => {
           for (const [existingCode, existingRoom] of rooms) {
             const m = existingRoom.seats.get(0);
             if (m && m.clientId === msg.clientId) {
+              /* the SAME browser (same localStorage, same clientId) is
+                 already live as this room's host, in some other tab —
+                 that's not a reconnect, it's two tabs racing for one
+                 seat. Silently handing this new connection the seat
+                 would orphan the tab that's actually still running the
+                 game (its outbound messages keep working, since the
+                 relay never reads who's talking — but nothing routed
+                 TO that seat would ever reach it again), which looks
+                 exactly like "my own turn played itself" from the
+                 orphaned tab's side. Reject clearly instead. */
+              if (m.connected) { ws.send(JSON.stringify({ type: "error", reason: "already-connected-elsewhere" })); return; }
               m.ws = ws; m.connected = true; m.name = msg.name || m.name;
               room = existingRoom; seat = 0;
               ws.send(JSON.stringify({ type: "hello-ack", room: existingCode, seat: 0, roster: roster(existingRoom), rejoin: true }));
@@ -148,10 +159,15 @@ wss.on("connection", (ws) => {
       const target = rooms.get(code);
       if (!target) { ws.send(JSON.stringify({ type: "error", reason: "room-not-found" })); return; }
 
-      /* reconnect: same clientId reclaims its old seat even after the game started */
+      /* reconnect: same clientId reclaims its old seat even after the game started —
+         but only if that seat isn't ALREADY live right now. Same collision as the
+         host path above: this search matches ANY seat, including seat 0, so joining
+         your own room from a second tab on the same device finds the host's own
+         still-connected seat here and would otherwise silently take it over. */
       const existing = [...target.seats.entries()].find(([, m]) => m.clientId && m.clientId === msg.clientId);
       if (existing) {
         const [existingSeat, m] = existing;
+        if (m.connected) { ws.send(JSON.stringify({ type: "error", reason: "already-connected-elsewhere" })); return; }
         m.ws = ws; m.connected = true; m.name = msg.name || m.name;
         room = target; seat = existingSeat;
         ws.send(JSON.stringify({ type: "hello-ack", room: code, seat: existingSeat, roster: roster(target), rejoin: true }));
