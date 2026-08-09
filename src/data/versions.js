@@ -9,7 +9,7 @@
    ═══════════════════════════════════════════ */
 window.MM = window.MM || {};
 
-MM.VERSION = "V4.6";
+MM.VERSION = "V4.7";
 
 MM.RELEASES = [
   {
@@ -192,6 +192,14 @@ MM.RELEASES = [
       "Fixed a real exploit: buying then immediately selling the same shares (or the other way around) used to hand you free money off your own price impact — a trade now always executes at the worse of the two prices, so a round trip costs the spread instead of paying it out",
       "Fixed two tabs on the same device silently merging into one seat — testing multiplayer by opening a second tab or window on the same computer looked like a phantom player whose turn played itself and whose chat went nowhere; that's now rejected with a clear message instead of quietly corrupting the room",
       "The End Turn button now takes over the Roll the dice button's own spot the moment a turn is fully resolved, instead of sitting on a disabled placeholder for a fixed beat — click it to move things along immediately rather than wait every turn"
+    ]
+  },
+  {
+    v: "V4.7", name: "A visible wait", status: "shipped",
+    items: [
+      "Create room and Join room now show a spinner and say Connecting… the moment you click — a free relay server can take a real 30-60 seconds to wake up from a cold sleep, and that used to just look like the button doing nothing",
+      "Still waiting past a few seconds? The button says so plainly (\"Still waking the server up…\") instead of leaving you guessing whether it's stuck",
+      "Either way it lands — a room made, a room joined, or an error like a bad code — the button lets go and goes back to normal on its own"
     ]
   }
 ];

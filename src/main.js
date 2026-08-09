@@ -275,6 +275,29 @@ MM.app = {
     document.getElementById("friends-error").hidden = true;
   },
 
+  /* a free relay host (Render's free tier, most likely) can sit asleep
+     between games and take a real 30-60s to answer the first connection
+     of the day — with no feedback that read as the button just not
+     working. This swaps the button's own label for a spinner for exactly
+     as long as the connect promise is pending, and says so plainly if
+     it's still going a few seconds in rather than leaving it ambiguous. */
+  setRoomBtnLoading(btn, loading, loadingText) {
+    clearTimeout(btn._mmLoadingTimer);
+    if (loading) {
+      if (btn.dataset.label === undefined) btn.dataset.label = btn.textContent;
+      btn.disabled = true;
+      btn.classList.add("is-loading");
+      btn.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span>${loadingText}`;
+      btn._mmLoadingTimer = setTimeout(() => {
+        btn.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span>Still waking the server up…`;
+      }, 6000);
+    } else {
+      btn.disabled = false;
+      btn.classList.remove("is-loading");
+      btn.textContent = btn.dataset.label ?? btn.textContent;
+    }
+  },
+
   /* the relay's reconnect-by-clientId logic — the same mechanism that
      lets a dropped connection reclaim its own seat — has one collision
      case: two tabs/windows on the SAME device share localStorage, so
@@ -296,12 +319,16 @@ MM.app = {
     const nick = (document.getElementById("nickname").value || "").trim().slice(0, 14) || "Host";
     const relay = document.getElementById("relay-url").value.trim();
     this.clearFriendsError();
+    const btn = document.querySelector('[data-action="create-room"]');
+    this.setRoomBtnLoading(btn, true, "Connecting…");
     try {
       await MM.net.hostRoom(nick, relay);
     } catch (e) {
+      this.setRoomBtnLoading(btn, false);
       this.showFriendsError(this.friendlyNetError(e.message));
       return;
     }
+    this.setRoomBtnLoading(btn, false);
     this.enterLobby();
   },
 
@@ -311,12 +338,16 @@ MM.app = {
     const code = (document.getElementById("join-code").value || "").trim().toUpperCase();
     this.clearFriendsError();
     if (!code) return this.showFriendsError("Enter the room code you were sent.");
+    const btn = document.querySelector('[data-action="join-room"]');
+    this.setRoomBtnLoading(btn, true, "Connecting…");
     try {
       await MM.net.joinRoom(code, nick, relay);
     } catch (e) {
+      this.setRoomBtnLoading(btn, false);
       this.showFriendsError(this.friendlyNetError(e.message));
       return;
     }
+    this.setRoomBtnLoading(btn, false);
     this.enterGuestWait();
   },
 

@@ -20,7 +20,7 @@ To produce the single-file shareable build:
 node tools/build-artifact.mjs   # → dist/monomoney.html
 ```
 
-## What works today (V4.6)
+## What works today (V4.7)
 
 - **40-tile board** rendered on canvas: 8 colour groups, 4 airports, 2 utilities,
   2 taxes, Surprise and Treasure tiles, and the four corners (START, In Prison,
@@ -133,6 +133,11 @@ node tools/build-artifact.mjs   # → dist/monomoney.html
   End Turn button now takes over Roll the dice's own spot the instant a turn
   is fully resolved, instead of sitting on a disabled placeholder for a
   fixed beat.
+- **A visible wait** — Create room and Join room now show a spinner and say
+  Connecting… the instant you click, since a free relay host can take a real
+  30-60 seconds to wake from a cold sleep; still going past a few seconds and
+  it says so plainly instead of looking stuck. The button always lets go on
+  its own, whether the room comes through or the attempt fails.
 
 The full working / coming list lives in `src/data/versions.js` and is rendered
 in-game: **Build status** in the lobby rail, or *See what works today* on the
@@ -162,6 +167,7 @@ queued, as it is right now).
 | V4.4 | Bots trade more readily, a relay heartbeat, live dice/token for guests | ✅ Working |
 | V4.5 | A closed host or guest tab recovers instead of ending the game | ✅ Working |
 | V4.6 | Closed the buy/sell exploit, same-device collision guard, End Turn in place | ✅ Working |
+| V4.7 | Create/Join room show a spinner while the relay wakes up | ✅ Working |
 
 ## Layout
 

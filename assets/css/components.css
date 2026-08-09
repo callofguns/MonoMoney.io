@@ -49,6 +49,20 @@
 .btn--xl { padding: 15px 22px; font-size: 20px; letter-spacing: .01em; }
 .btn-chev { color: rgba(255,255,255,.65); font-size: 24px; line-height: 1; }
 
+/* a free-tier relay can take a real 30-60s to wake from a cold sleep —
+   this is the difference between that reading as "broken" and "working,
+   just slow"; the button stays in this state for exactly as long as the
+   connect promise is pending, nothing more */
+.btn.is-loading { cursor: wait; }
+.btn-spinner {
+  width: 15px; height: 15px; flex: none;
+  border: 2px solid rgba(255,255,255,.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: btn-spin .7s linear infinite;
+}
+@keyframes btn-spin { to { transform: rotate(360deg); } }
+
 .ghost-btn {
   background: none; border: 0; cursor: pointer;
   color: var(--text-dim); font-weight: 600; padding: 8px 10px; border-radius: var(--r-sm);
