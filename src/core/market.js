@@ -113,25 +113,45 @@ MM.market = {
   },
 
   /* ── trading ────────────────────────────── */
-  cost(s, sym, qty) { return Math.round(this.stock(s, sym).price * qty); },
+  /* the price impact a trade of this size carries, capped so one order
+     can't move the tape by more than MAX_IMPACT regardless of size */
+  impact(qty) { return Math.min(this.MAX_IMPACT, this.IMPACT * qty); },
 
-  /* the largest qty cost() will actually accept for this cash — walking
-     one step off the naive division catches the rare case where
-     floating-point division and cost()'s own Math.round land on
-     opposite sides of the affordability line from each other */
+  /* Buying chases the price up, selling chases it down — a trade always
+     executes at the WORSE of the two prices, never the better one.
+     Without this, the cost and proceeds for the same qty were identical
+     (both just price*qty), which meant buying then immediately selling
+     the same shares was free money: the buy pushed the price up, and
+     the very next sell cashed in at that now-inflated price before it
+     ever had a chance to mean anything to anyone else. Quoting (and
+     charging) the post-impact price on both sides closes that off — a
+     back-to-back round trip now pays the spread instead of pocketing it. */
+  buyCost(s, sym, qty) {
+    const st = this.stock(s, sym);
+    return Math.round(st.price * (1 + this.impact(qty)) * qty);
+  },
+  sellProceeds(s, sym, qty) {
+    const st = this.stock(s, sym);
+    return Math.round(st.price * (1 - this.impact(qty)) * qty);
+  },
+
+  /* the largest qty buyCost() will actually accept for this cash —
+     walking one step off the naive division catches the rare case
+     where floating-point division and buyCost()'s own Math.round land
+     on opposite sides of the affordability line from each other */
   maxBuy(s, player, sym) {
     const price = this.stock(s, sym).price;
     if (!(price > 0)) return 0;
     let qty = Math.max(0, Math.floor(player.cash / price));
-    while (qty > 0 && this.cost(s, sym, qty) > player.cash) qty -= 1;
-    while (this.cost(s, sym, qty + 1) <= player.cash) qty += 1;
+    while (qty > 0 && this.buyCost(s, sym, qty) > player.cash) qty -= 1;
+    while (this.buyCost(s, sym, qty + 1) <= player.cash) qty += 1;
     return qty;
   },
 
   buy(s, player, sym, qty) {
     const st = this.stock(s, sym);
     if (!st || qty <= 0) return false;
-    const bill = this.cost(s, sym, qty);
+    const bill = this.buyCost(s, sym, qty);
     if (player.cash < bill) return false;
 
     const had = this.held(player, sym);
@@ -139,7 +159,7 @@ MM.market = {
     player.portfolio[sym] = had + qty;
     player.basis = player.basis || {};
     player.basis[sym] = (this.basis(player, sym) * had + bill) / (had + qty);
-    st.price = this.clamp(st.price * (1 + Math.min(this.MAX_IMPACT, this.IMPACT * qty)));
+    st.price = this.clamp(st.price * (1 + this.impact(qty)));
 
     MM.log(s, `<b>${player.name}</b> bought <b>${qty}</b> ${sym} for <span class="money">${MM.money(bill)}</span>`, player);
     this.after(s);
@@ -151,11 +171,11 @@ MM.market = {
     const have = this.held(player, sym);
     if (!st || qty <= 0 || have < qty) return false;
 
-    const proceeds = this.cost(s, sym, qty);
+    const proceeds = this.sellProceeds(s, sym, qty);
     MM.credit(s, player, proceeds, "shares");
     player.portfolio[sym] = have - qty;
     if (player.portfolio[sym] === 0 && player.basis) delete player.basis[sym];
-    st.price = this.clamp(st.price * (1 - Math.min(this.MAX_IMPACT, this.IMPACT * qty)));
+    st.price = this.clamp(st.price * (1 - this.impact(qty)));
 
     MM.log(s, `<b>${player.name}</b> sold <b>${qty}</b> ${sym} for <span class="money">${MM.money(proceeds)}</span>`, player);
     this.after(s);

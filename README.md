@@ -20,7 +20,7 @@ To produce the single-file shareable build:
 node tools/build-artifact.mjs   # → dist/monomoney.html
 ```
 
-## What works today (V4.5)
+## What works today (V4.6)
 
 - **40-tile board** rendered on canvas: 8 colour groups, 4 airports, 2 utilities,
   2 taxes, Surprise and Treasure tiles, and the four corners (START, In Prison,
@@ -123,6 +123,16 @@ node tools/build-artifact.mjs   # → dist/monomoney.html
   the same way any other reconnect already works. Whatever was genuinely
   mid-flight when the tab died — a roll, a move, a pending decision —
   restarts cleanly at the top of that turn instead of leaving the game stuck.
+- **Real second players, a fair exchange** — fixed a real exploit where buying
+  then immediately selling the same shares (or the reverse) handed you free
+  money off your own price impact; a trade now always executes at the worse
+  of the two prices, so a round trip costs the spread instead of paying it
+  out. Fixed two tabs on the same device silently merging into one seat when
+  testing multiplayer locally — that's now a clear error instead of a
+  phantom player whose turn plays itself and whose chat goes nowhere. The
+  End Turn button now takes over Roll the dice's own spot the instant a turn
+  is fully resolved, instead of sitting on a disabled placeholder for a
+  fixed beat.
 
 The full working / coming list lives in `src/data/versions.js` and is rendered
 in-game: **Build status** in the lobby rail, or *See what works today* on the
@@ -151,6 +161,7 @@ queued, as it is right now).
 | V4.3 | An End Turn button, random goofy bot names, solo games pause on a popup | ✅ Working |
 | V4.4 | Bots trade more readily, a relay heartbeat, live dice/token for guests | ✅ Working |
 | V4.5 | A closed host or guest tab recovers instead of ending the game | ✅ Working |
+| V4.6 | Closed the buy/sell exploit, same-device collision guard, End Turn in place | ✅ Working |
 
 ## Layout
 

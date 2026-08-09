@@ -80,8 +80,9 @@ MM.marketUI = {
     const held = MM.market.held(you, sym);
     const chg = ((st.price - st.open) / st.open) * 100;
     const dir = chg >= 0 ? "up" : "down";
-    const cost = MM.market.cost(s, sym, qty);
-    const canBuy = you.cash >= cost && you.alive;
+    const buyCost = MM.market.buyCost(s, sym, qty);
+    const sellProceeds = MM.market.sellProceeds(s, sym, qty);
+    const canBuy = you.cash >= buyCost && you.alive;
     const canSell = held >= qty && you.alive;
     const band = this.series(st);
     const lo = Math.min(...band);
@@ -122,11 +123,11 @@ MM.marketUI = {
 
       <div class="trade-actions">
         <div class="trade-action-row">
-          <button class="btn btn--primary btn--sm" data-trade="buy" ${canBuy ? "" : "disabled"}>Buy · ${MM.money(cost)}</button>
+          <button class="btn btn--primary btn--sm" data-trade="buy" ${canBuy ? "" : "disabled"}>Buy · ${MM.money(buyCost)}</button>
           <button class="chip-btn" data-qty="maxbuy" title="The most you can afford">Max</button>
         </div>
         <div class="trade-action-row">
-          <button class="btn btn--muted btn--sm" data-trade="sell" ${canSell ? "" : "disabled"}>Sell · ${MM.money(cost)}</button>
+          <button class="btn btn--muted btn--sm" data-trade="sell" ${canSell ? "" : "disabled"}>Sell · ${MM.money(sellProceeds)}</button>
           <button class="chip-btn" data-qty="maxsell" title="Everything you hold">Max</button>
         </div>
       </div>`;
